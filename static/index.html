@@ -771,6 +771,12 @@
     if (rawK) { const pk = JSON.parse(rawK); if (Array.isArray(pk)) customKeeps = pk.filter(t => t && typeof t.name === "string" && t.name.trim()); }
   } catch (e) { customKeeps = []; }
   const BASE_KEEPS = ["ללא שינוי","שינוי מסלול השקעה","מינוי סוכן"];
+  // שינוי מותאם שמכיל "שינוי מסלול" נחשב גם כשינוי מסלול השקעה
+  function keepHasTrack(k) {
+    if (k === "שינוי מסלול השקעה") return true;
+    const c = customKeeps.find(x => x.name === k);
+    return !!c && /שינוי מסלול/.test((c.name || "") + " " + (c.output || ""));
+  }
   function getAllKeeps() { return [...BASE_KEEPS, ...customKeeps.map(k => k.name).filter(n => !BASE_KEEPS.includes(n) && n !== "אחר")]; }
   function saveCustomKeeps() {
     try { localStorage.setItem(CUSTOM_KEEPS_KEY, JSON.stringify(customKeeps)); } catch (e) {}
@@ -1340,7 +1346,7 @@
     }
 
     if (
-      !(a.type === "השארה" && a.keepType === "שינוי מסלול השקעה") &&
+      !(a.type === "השארה" && keepHasTrack(a.keepType)) &&
       (
         a.product === "קופת גמל להשקעה" ||
         (a.employmentType === "עצמאית" && ["קרן פנסיה","קרן השתלמות","קופת גמל"].includes(a.product))
@@ -1393,7 +1399,7 @@
       if (!a.fromPdf) {
         html += `<div class="field-label" style="margin-top:12px;">מספר קופה</div><input type="text" id="accountNumberInput" value="${a.accountNumber || ""}" />`;
       }
-      if (a.keepType === "שינוי מסלול השקעה") {
+      if (keepHasTrack(a.keepType)) {
         html += `
           <div class="field-label" style="margin-top:12px;">מסלול חדש</div>
           ${createSelect("newTrackSelect", ["ללא שינוי", ...getAllTracks()], a.newTrack)}
@@ -1410,7 +1416,7 @@
       `;
     }
 
-    const isTrackChangeOnly = a.type === "השארה" && a.keepType === "שינוי מסלול השקעה";
+    const isTrackChangeOnly = a.type === "השארה" && keepHasTrack(a.keepType);
     const feeNeedsInput = !isTrackChangeOnly && (!a.fromPdf || a.type === "ניוד");
     if (feeNeedsInput && a.type && a.type !== "פרט") {
       html += `<div class="field-label" style="margin-top:12px;">דמי ניהול</div>`;
@@ -2239,7 +2245,12 @@
             line += `${company} ${product}${empPart} מספר קופה ${a.accountNumber} - ${ko}.`;
           } else if (customKeeps.some(k => k.name === a.keepType)) {
             const ck = customKeeps.find(k => k.name === a.keepType);
-            const ko = ((ck.output || "").trim() || ck.name).replace(/[.\s]+$/,"");
+            let ko = ((ck.output || "").trim() || ck.name).replace(/[.\s]+$/,"");
+            if (keepHasTrack(a.keepType)) {
+              const cur = formatTrack((a.currentTrack === "אחר" ? a.currentTrackOther : a.currentTrack) || "");
+              const nt = formatTrack((a.newTrack === "אחר" ? a.newTrackOther : a.newTrack) || "");
+              if (nt && nt !== "ללא שינוי") ko += ` וכן יתבצע שינוי מסלול${cur ? " מ" + cur : ""} ל${nt}`;
+            }
             line += `${company} ${product}${empPart} מספר קופה ${a.accountNumber} - ${ko}.`;
           }
         }
