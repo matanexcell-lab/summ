@@ -171,7 +171,7 @@
       <div id="stepIndicator" class="step-indicator"></div>
 
       <div id="formContainer"></div>
-      <div style="text-align:center;font-size:11px;color:#9ca3af;margin-top:14px;">גרסה 2026-12-11 ג</div>
+      <div style="text-align:center;font-size:11px;color:#9ca3af;margin-top:14px;">גרסה 2026-12-11 ו</div>
 
       <div id="importBox" style="margin-top:14px;border-top:1px dashed #d1d5db;padding-top:10px;">
         <button type="button" id="importToggle" class="btn btn-secondary btn-small" style="width:100%;margin-top:0;">📋 יש לי סיכום שיחה מוכן — ליצור הנחיות לתפעול</button>
@@ -1891,14 +1891,14 @@
   function parsePdfData(text) {
     actions.length = 0;
 
-    const PRODUCT_TYPES = ["קרנות השתלמות", "קרן השתלמות", "קרן פנסיה", "קופת גמל להשקעה", "קופת גמל", "פוליסות פנסיוניות", "פוליסת פנסיה", "פרט"];
+    const PRODUCT_TYPES = ["קרנות השתלמות", "קרן השתלמות", "קרן פנסיה", "קופת גמל להשקעה", "קופת גמל", "פוליסות פנסיוניות", "פוליסת פנסיה", "פוליסה", "פרט"];
     const splitRegex = new RegExp("(?=\\d+\\s{2,}(?:" + PRODUCT_TYPES.join("|") + ")\\s*-\\s*)");
     const sections = text.split(splitRegex).filter(s => /מספר תוכנית:/.test(s));
 
     const productMap = {
       "קרנות השתלמות": "קרן השתלמות", "קרן השתלמות": "קרן השתלמות", "קרן פנסיה": "קרן פנסיה",
       "קופת גמל להשקעה": "קופת גמל להשקעה", "קופת גמל": "קופת גמל",
-      "פוליסות פנסיוניות": "פוליסת פנסיה", "פוליסת פנסיה": "פוליסת פנסיה"
+      "פוליסות פנסיוניות": "פוליסת פנסיה", "פוליסת פנסיה": "פוליסת פנסיה", "פוליסה": "פוליסת פנסיה"
     };
 
     sections.forEach((section) => {
@@ -1967,6 +1967,7 @@
 
       let product = productMap[rawProductType] || rawProductType || "";
       if (product === "קופת גמל" && /להשקעה/.test(section.slice(0, 300))) { product = "קופת גמל להשקעה"; }
+      if (product === "פוליסת פנסיה" && (rawProductType === "פוליסה" || /שם תוכנית:[^\d]{0,40}מנהלים/.test(section.slice(0, 500))) && /צבירה:|חיסכון לקצבה נוכחי:|יתרה/.test(section)) { product = "פוליסת מנהלים"; }
 
       let accountNumber = "";
       let m = section.match(/(\d[\d\-]{4,})\s+מספר תוכנית:/) || section.match(/מספר תוכנית:\s*(\d[\d\-]{4,})/);
@@ -1990,6 +1991,16 @@
       m = section.match(/מסלול:\s*(.*?)(?=\s*ד\.ניהול)/s);
       if (m) {
         let chunk = m[1];
+        // סידור מחדש: השורה הראשונה נשארת, ושאר הקטעים (שנקראו משמאל לימין) מתהפכים
+        const frags = chunk.split(/\s{2,}/).map(x => x
+          .replace(/(^|\s)(?:מסלול:|נכסים:)(?=\s|$)/g, " ")
+          .replace(/(^|\s)[\d.]+%(?=\s|$)/g, " ")
+          .replace(/(^|\s)\d{3,}(?=\s|$)/g, " ")
+          .replace(/\s+/g, " ").trim()).filter(x => x);
+        if (frags.length && !frags.some(x => /[A-Za-z]/.test(x))) {
+          trackName = [frags[0], ...frags.slice(1).reverse()].join(" ").replace(/\s+/g, " ").trim();
+        }
+        if (!trackName) {
         chunk = chunk.replace(/[\d.]+%\s*נכסים:\s*/g, '');
         chunk = chunk.replace(/מסלול:\s*/g, '');
         chunk = chunk.replace(/(^|\s)\d+(?=\s|$)/g, ' ');
@@ -1997,6 +2008,7 @@
         chunk = chunk.replace(/([\d.]+%)\s{2,}([^\d%][^%]*?)(?=\s{2,}|$)/g, '$2 $1');
         chunk = chunk.replace(/[\d.]+%\s*$/, '').trim();
         trackName = chunk.replace(/\s+/g, ' ').trim();
+        }
       }
 
       let currentTrack = trackName || (trackCode ? `מסלול ${trackCode}` : "");
