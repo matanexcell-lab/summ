@@ -171,7 +171,7 @@
       <div id="stepIndicator" class="step-indicator"></div>
 
       <div id="formContainer"></div>
-      <div style="text-align:center;font-size:11px;color:#9ca3af;margin-top:14px;">גרסה 2026-12-11 ו</div>
+      <div style="text-align:center;font-size:11px;color:#9ca3af;margin-top:14px;">גרסה 2026-12-12</div>
 
       <div id="importBox" style="margin-top:14px;border-top:1px dashed #d1d5db;padding-top:10px;">
         <button type="button" id="importToggle" class="btn btn-secondary btn-small" style="width:100%;margin-top:0;">📋 יש לי סיכום שיחה מוכן — ליצור הנחיות לתפעול</button>
@@ -2283,7 +2283,7 @@
             if (keepHasTrack(a.keepType)) {
               const cur = formatTrack((a.currentTrack === "אחר" ? a.currentTrackOther : a.currentTrack) || "");
               const nt = formatTrack((a.newTrack === "אחר" ? a.newTrackOther : a.newTrack) || "");
-              if (nt && nt !== "ללא שינוי") ko += ` וכן יתבצע שינוי מסלול${cur ? " מ" + cur : ""} ל${nt}`;
+              if (nt && nt !== "ללא שינוי") ko += ` וכן יתבצע שינוי מסלול השקעה${cur ? " מ" + cur : ""} ל${nt}`;
             }
             line += `${company} ${product}${empPart} מספר קופה ${a.accountNumber} - ${ko}.`;
           }
