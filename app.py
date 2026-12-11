@@ -48,7 +48,7 @@ def init_db():
 
 
 def load_config():
-    empty = {"customTracks": [], "opsConfig": None}
+    empty = {"customTracks": [], "customKeeps": [], "opsConfig": None}
     raw = None
     if DATABASE_URL:
         conn = _pg_conn()
@@ -74,6 +74,7 @@ def load_config():
         return empty
     return {
         "customTracks": data.get("customTracks") or [],
+        "customKeeps": data.get("customKeeps") or [],
         "opsConfig": data.get("opsConfig"),
     }
 
@@ -182,6 +183,21 @@ def clean_payload(payload):
             seen.add(name)
             tracks.append({"name": name, "output": output})
 
+    keeps = None
+    if "customKeeps" in payload:
+        keeps_in = payload.get("customKeeps")
+        if not isinstance(keeps_in, list) or len(keeps_in) > 300:
+            raise ValueError("bad customKeeps")
+        keeps, seen_k = [], set()
+        for t in keeps_in:
+            if not isinstance(t, dict):
+                continue
+            name = str(t.get("name", "")).strip()[:120]
+            output = str(t.get("output", "") or "").strip()[:600]
+            if name and name not in seen_k:
+                seen_k.add(name)
+                keeps.append({"name": name, "output": output})
+
     ops_in = payload.get("opsConfig")
     ops = None
     if isinstance(ops_in, dict):
@@ -190,7 +206,7 @@ def clean_payload(payload):
             v = ops_in.get(k)
             if isinstance(v, str):
                 ops[k] = v[:4000]
-    return {"customTracks": tracks, "opsConfig": ops}
+    return {"customTracks": tracks, "customKeeps": keeps, "opsConfig": ops}
 
 
 # ---------- routes ----------
@@ -216,6 +232,8 @@ def put_config():
         cfg = clean_payload(request.get_json(force=True, silent=True))
     except ValueError:
         return jsonify({"error": "bad request"}), 400
+    if cfg.get("customKeeps") is None:  # לקוח ישן שלא שולח את השדה — לא מוחקים
+        cfg["customKeeps"] = load_config().get("customKeeps") or []
     save_config(cfg)
     return jsonify({"ok": True})
 
