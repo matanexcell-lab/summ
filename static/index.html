@@ -171,6 +171,7 @@
       <div id="stepIndicator" class="step-indicator"></div>
 
       <div id="formContainer"></div>
+      <div style="text-align:center;font-size:11px;color:#9ca3af;margin-top:14px;">גרסה 2026-12-11</div>
 
       <div id="importBox" style="margin-top:14px;border-top:1px dashed #d1d5db;padding-top:10px;">
         <button type="button" id="importToggle" class="btn btn-secondary btn-small" style="width:100%;margin-top:0;">📋 יש לי סיכום שיחה מוכן — ליצור הנחיות לתפעול</button>
@@ -203,6 +204,20 @@
             <button type="button" id="convCopyBtn" class="btn btn-secondary btn-small" style="width:100%;">העתק הנחיות לאחר חתימה</button>
             <div id="convPreview" class="summary-box" style="margin-top:10px;"></div>
           </div>
+        </div>
+      </div>
+
+      <div id="customKeepsBox" style="margin-top:10px;">
+        <button type="button" id="customKeepsToggle" class="btn btn-secondary btn-small" style="width:100%;margin-top:0;">➕ הוספה / ניהול שינויים בהשארה</button>
+        <div id="customKeepsBody" class="hidden" style="margin-top:10px;">
+          <div class="field-label">שם השינוי (כך יופיע בתפריט "מה יקרה בקופה?"):</div>
+          <input type="text" id="customKeepName" placeholder="לדוגמה: שינוי דמי ניהול" />
+          <div class="field-label" style="margin-top:8px;">מה ייכתב בסיכום שיחה?</div>
+          <input type="text" id="customKeepOutput" placeholder="לדוגמה: יתבצע שינוי דמי ניהול ל-0.5% מצבירה" />
+          <div class="helper-text">הטקסט ייכתב אחרי שם הקופה ומספרה, למשל: "הראל קרן פנסיה מספר קופה 123 - [הטקסט שלך]."</div>
+          <button type="button" id="addCustomKeepBtn" class="btn btn-primary btn-small" style="width:100%;">הוסף שינוי</button>
+          <button type="button" id="cancelEditKeepBtn" class="btn btn-secondary btn-small hidden" style="width:100%;">בטל עריכה</button>
+          <div id="customKeepsList" style="margin-top:8px;"></div>
         </div>
       </div>
 
@@ -747,6 +762,81 @@
     }
   } catch (e) { customTracks = []; }
 
+  // ===== שינויים מותאמים בהשארה =====
+  const CUSTOM_KEEPS_KEY = "customKeepsV1";
+  const KEEPS_MIGRATED_KEY = "keepsMigratedV1";
+  let customKeeps = [];
+  try {
+    const rawK = localStorage.getItem(CUSTOM_KEEPS_KEY);
+    if (rawK) { const pk = JSON.parse(rawK); if (Array.isArray(pk)) customKeeps = pk.filter(t => t && typeof t.name === "string" && t.name.trim()); }
+  } catch (e) { customKeeps = []; }
+  const BASE_KEEPS = ["ללא שינוי","שינוי מסלול השקעה","מינוי סוכן"];
+  function getAllKeeps() { return [...BASE_KEEPS, ...customKeeps.map(k => k.name).filter(n => !BASE_KEEPS.includes(n) && n !== "אחר")]; }
+  function saveCustomKeeps() {
+    try { localStorage.setItem(CUSTOM_KEEPS_KEY, JSON.stringify(customKeeps)); } catch (e) {}
+    pushRemote();
+  }
+  let editingKeepIndex = -1;
+  function resetKeepForm() {
+    editingKeepIndex = -1;
+    const n = document.getElementById("customKeepName"), o = document.getElementById("customKeepOutput");
+    if (n) n.value = ""; if (o) o.value = "";
+    const b = document.getElementById("addCustomKeepBtn"); if (b) b.textContent = "הוסף שינוי";
+    const c = document.getElementById("cancelEditKeepBtn"); if (c) c.classList.add("hidden");
+  }
+  function renderCustomKeepsList() {
+    const list = document.getElementById("customKeepsList");
+    if (!list) return;
+    if (!customKeeps.length) { list.innerHTML = '<div class="helper-text">עדיין לא נוספו שינויים משלך.</div>'; return; }
+    list.innerHTML = customKeeps.map((k, i) => `
+      <div style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;">
+        <div style="flex:1;"><b>${escHtml(k.name)}</b>${k.output && k.output.trim() ? ` <span style="color:#6b7280;">← בסיכום: ${escHtml(k.output)}</span>` : ""}</div>
+        <button type="button" class="btn btn-secondary btn-small" style="margin-top:0;" data-edit-keep="${i}">ערוך</button>
+        <button type="button" class="btn btn-secondary btn-small" style="margin-top:0;" data-del-keep="${i}">מחק</button>
+      </div>`).join("");
+    list.querySelectorAll("[data-edit-keep]").forEach(btn => {
+      btn.onclick = () => {
+        const i = parseInt(btn.getAttribute("data-edit-keep"), 10), k = customKeeps[i];
+        if (!k) return;
+        editingKeepIndex = i;
+        document.getElementById("customKeepName").value = k.name;
+        document.getElementById("customKeepOutput").value = k.output || "";
+        document.getElementById("addCustomKeepBtn").textContent = "שמור שינויים";
+        document.getElementById("cancelEditKeepBtn").classList.remove("hidden");
+      };
+    });
+    list.querySelectorAll("[data-del-keep]").forEach(btn => {
+      btn.onclick = () => {
+        const i = parseInt(btn.getAttribute("data-del-keep"), 10);
+        customKeeps.splice(i, 1);
+        resetKeepForm(); saveCustomKeeps(); renderCustomKeepsList();
+      };
+    });
+  }
+  function setupCustomKeepsUI() {
+    const toggle = document.getElementById("customKeepsToggle"), body = document.getElementById("customKeepsBody"), addBtn = document.getElementById("addCustomKeepBtn");
+    if (!toggle || !body || !addBtn) return;
+    toggle.onclick = () => body.classList.toggle("hidden");
+    addBtn.onclick = () => {
+      const name = (document.getElementById("customKeepName").value || "").trim();
+      const output = (document.getElementById("customKeepOutput").value || "").trim();
+      if (!name) { alert("נא לכתוב שם לשינוי."); return; }
+      if (name === "אחר" || name === "אחר...") { alert("השם הזה שמור לאפשרות 'אחר'."); return; }
+      if (editingKeepIndex >= 0 && customKeeps[editingKeepIndex]) {
+        const old = customKeeps[editingKeepIndex].name;
+        if (getAllKeeps().includes(name) && name !== old) { alert("שינוי בשם הזה כבר קיים."); return; }
+        customKeeps[editingKeepIndex] = { name, output };
+        if (name !== old) actions.forEach(a => { if (a && a.keepType === old) a.keepType = name; });
+      } else {
+        if (getAllKeeps().includes(name)) { alert("שינוי בשם הזה כבר קיים."); return; }
+        customKeeps.push({ name, output });
+      }
+      resetKeepForm(); saveCustomKeeps(); renderCustomKeepsList();
+    };
+    document.getElementById("cancelEditKeepBtn").onclick = resetKeepForm;
+    renderCustomKeepsList();
+  }
+
   function saveCustomTracks() {
     try { localStorage.setItem(CUSTOM_TRACKS_KEY, JSON.stringify(customTracks)); } catch (e) {}
     pushRemote();
@@ -969,6 +1059,8 @@
     renderPending();
     const tracksBox = document.getElementById("customTracksBox");
     if (tracksBox) tracksBox.classList.toggle("hidden", currentStep !== "mode");
+    const keepsBoxR = document.getElementById("customKeepsBox");
+    if (keepsBoxR) keepsBoxR.classList.toggle("hidden", currentStep !== "mode");
     const importBoxR = document.getElementById("importBox");
     if (importBoxR) importBoxR.classList.toggle("hidden", currentStep !== "mode");
     const convBoxR = document.getElementById("convBox");
@@ -1295,7 +1387,7 @@
     if (a.type === "השארה") {
       html += `
         <div class="field-label">מה יקרה בקופה?</div>
-        ${createSelect("keepTypeSelect", ["ללא שינוי","שינוי מסלול השקעה","מינוי סוכן"], a.keepType)}
+        ${createSelect("keepTypeSelect", getAllKeeps(), a.keepType)}
         <input type="text" id="keepTypeOther" class="${a.keepType === "אחר" ? "" : "hidden"}" placeholder="פרט מה יקרה בקופה" style="margin-top:6px;" value="${(a.keepTypeOther || "").replace(/"/g,"&quot;")}" />
       `;
       if (!a.fromPdf) {
@@ -2145,6 +2237,10 @@
           } else if (a.keepType === "אחר") {
             const ko = (a.keepTypeOther || "").trim().replace(/[.\s]+$/,"");
             line += `${company} ${product}${empPart} מספר קופה ${a.accountNumber} - ${ko}.`;
+          } else if (customKeeps.some(k => k.name === a.keepType)) {
+            const ck = customKeeps.find(k => k.name === a.keepType);
+            const ko = ((ck.output || "").trim() || ck.name).replace(/[.\s]+$/,"");
+            line += `${company} ${product}${empPart} מספר קופה ${a.accountNumber} - ${ko}.`;
           }
         }
       } else {
@@ -2346,7 +2442,7 @@
       const res = await fetch("/api/config", {
         method: "PUT",
         headers: { "Content-Type": "application/json", "X-Edit-Password": lsGet(EDIT_PW_KEY) || "" },
-        body: JSON.stringify({ customTracks, opsConfig: opsIsCustom ? opsConfig : null })
+        body: JSON.stringify({ customTracks, customKeeps, opsConfig: opsIsCustom ? opsConfig : null })
       });
       if (res.status === 401) {
         if (!retried) {
@@ -2385,6 +2481,18 @@
     customTracks = merged;
     try { localStorage.setItem(CUSTOM_TRACKS_KEY, JSON.stringify(customTracks)); } catch (e) {}
 
+    // שינויים מותאמים בהשארה
+    if (Array.isArray(data.customKeeps)) {
+      const remoteKeeps = data.customKeeps.filter(valid);
+      let mk = remoteKeeps.slice();
+      if (lsGet(KEEPS_MIGRATED_KEY) !== "1") customKeeps.forEach(k => { if (!mk.some(m => m.name === k.name)) mk.push(k); });
+      if (mk.length !== remoteKeeps.length) needPush = true;
+      customKeeps = mk;
+      try { localStorage.setItem(CUSTOM_KEEPS_KEY, JSON.stringify(customKeeps)); } catch (e) {}
+      renderCustomKeepsList();
+      lsSet(KEEPS_MIGRATED_KEY, "1");
+    }
+
     if (data.opsConfig && typeof data.opsConfig === "object") {
       Object.keys(DEFAULT_OPS_CONFIG).forEach(k => { if (typeof data.opsConfig[k] === "string") opsConfig[k] = data.opsConfig[k]; });
       normalizeOps(opsConfig);
@@ -2414,6 +2522,7 @@
   }
 
   setupCustomTracksUI();
+  setupCustomKeepsUI();
   syncPending();
   setupOpsEditorUI();
   setupImportUI();
