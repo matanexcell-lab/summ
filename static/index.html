@@ -171,7 +171,7 @@
       <div id="stepIndicator" class="step-indicator"></div>
 
       <div id="formContainer"></div>
-      <div style="text-align:center;font-size:11px;color:#9ca3af;margin-top:14px;">גרסה 2026-12-11 ב</div>
+      <div style="text-align:center;font-size:11px;color:#9ca3af;margin-top:14px;">גרסה 2026-12-11 ג</div>
 
       <div id="importBox" style="margin-top:14px;border-top:1px dashed #d1d5db;padding-top:10px;">
         <button type="button" id="importToggle" class="btn btn-secondary btn-small" style="width:100%;margin-top:0;">📋 יש לי סיכום שיחה מוכן — ליצור הנחיות לתפעול</button>
@@ -337,6 +337,7 @@
   let currentActionIndex = 0;
   let currentStep = "mode";
   let history = [];
+  let historyIdx = [];
   const actions = [];
   let moreActionsAnswer = "";
   let moreActionsCount = 0;
@@ -441,7 +442,8 @@
   function setStepIndicator() {
     const el = document.getElementById("stepIndicator");
     if (currentStep === "mode" || currentStep === "totalActions" || currentStep === "moreActions" || currentStep === "nesham") { el.textContent = ""; return; }
-    el.textContent = `פעולה ${currentActionIndex + 1} מתוך ${totalActions}`;
+    el.textContent = `פעולה ${currentActionIndex + 1} מתוך ${totalActions}` + (totalActions > 1 ? " ▾ (לחיצה לבחירת קופה)" : "");
+    el.style.cursor = totalActions > 1 ? "pointer" : "";
   }
 
   function setModePill() {
@@ -1054,6 +1056,7 @@
   }
 
   function render() {
+    { const jb = document.getElementById("jumpBox"); if (jb) jb.remove(); }
     const container = document.getElementById("formContainer");
     const summaryBox = document.getElementById("summaryBox");
     const copyBtn = document.getElementById("copyBtn");
@@ -2022,7 +2025,7 @@
 
     totalActions = actions.length;
     currentActionIndex = 0;
-    history = [];
+    history = []; historyIdx = [];
     currentStep = "fundPreview";
     document.getElementById("pdfBox").classList.add("hidden");
     render();
@@ -2422,7 +2425,7 @@
   function clearDraft() { try { localStorage.removeItem(DRAFT_KEY); } catch (e) {} }
   function restoreDraft(d) {
     mode = d.mode; totalActions = d.totalActions; currentActionIndex = d.currentActionIndex; currentStep = d.currentStep;
-    history = d.history || []; moreActionsAnswer = d.moreActionsAnswer || ""; moreActionsCount = d.moreActionsCount || 0;
+    history = d.history || []; historyIdx = []; moreActionsAnswer = d.moreActionsAnswer || ""; moreActionsCount = d.moreActionsCount || 0;
     neshamAssign = d.neshamAssign || { a1: "", a2: "", a3: "" }; neshamDone = !!d.neshamDone;
     selfEmp = d.selfEmp || { revenue: "", field: "", address: "" }; selfEmpDone = !!d.selfEmpDone;
     actions.splice(0, actions.length, ...(d.actions || []));
@@ -2450,7 +2453,7 @@
   document.getElementById("nextBtn").addEventListener("click", () => {
     const isValid = saveCurrentStep();
     if (!isValid) return;
-    history.push(currentStep);
+    history.push(currentStep); historyIdx.push(currentActionIndex);
     saveDraft();
     const next = computeNextStep();
     if (next !== null) { currentStep = next; render(); saveDraft(); } else { showSummary(); saveDraft(); }
@@ -2459,7 +2462,45 @@
   document.getElementById("backBtn").addEventListener("click", () => {
     if (!history.length) return;
     currentStep = history.pop();
+    const bi = historyIdx.pop();
+    if (typeof bi === "number" && bi >= 0 && bi < totalActions) currentActionIndex = bi;
     render();
+  });
+
+  // ===== קפיצה לקופה/פעולה מסוימת =====
+  function actionLabel(i) {
+    const a = actions[i] || {};
+    const c = a.type === "פרט" ? (a.privateCompany === "אחר" ? a.privateCompanyOther : a.privateCompany) : formatCompanyWithOther(a.company, a.companyOther);
+    const p = a.type === "פרט" ? (a.privateProduct === "אחר" ? a.privateProductOther : a.privateProduct) : resolveProduct(a);
+    const num = a.accountNumber ? " · " + a.accountNumber : "";
+    const t = [c, p].filter(Boolean).join(" ") || "פעולה חדשה";
+    return `${i + 1}. ${t}${num}${a.type ? " (" + a.type + ")" : ""}`;
+  }
+  function closeJumpBox() { const b = document.getElementById("jumpBox"); if (b) b.remove(); }
+  function jumpToAction(i) {
+    const oldAlert = window.alert; window.alert = () => {};
+    try { saveCurrentStep(); } catch (e) {}
+    window.alert = oldAlert;
+    history.push(currentStep); historyIdx.push(currentActionIndex);
+    currentActionIndex = i;
+    const t = actions[i];
+    currentStep = (t && (t.company || t.product || t.accountNumber)) ? "fundPreview" : "actionType";
+    closeJumpBox(); render(); saveDraft();
+  }
+  document.getElementById("stepIndicator").addEventListener("click", () => {
+    if (document.getElementById("jumpBox")) { closeJumpBox(); return; }
+    if (totalActions < 2 || !document.getElementById("stepIndicator").textContent) return;
+    const box = document.createElement("div"); box.id = "jumpBox";
+    box.style.cssText = "background:#f3f4f6;border-radius:12px;padding:10px;margin:8px 0;display:flex;flex-direction:column;gap:6px;";
+    const t = document.createElement("div"); t.textContent = "לאיזו קופה לחזור?"; t.style.cssText = "font-weight:600;font-size:14px;";
+    box.appendChild(t);
+    for (let i = 0; i < totalActions; i++) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "btn btn-secondary btn-small";
+      b.textContent = actionLabel(i) + (i === currentActionIndex ? "  ← כאן" : "");
+      b.onclick = () => jumpToAction(i);
+      box.appendChild(b);
+    }
+    const si = document.getElementById("stepIndicator"); si.parentNode.insertBefore(box, si.nextSibling);
   });
 
   // ===== סנכרון מול השרת (אם האתר רץ עם שרת) =====
