@@ -171,7 +171,7 @@
       <div id="stepIndicator" class="step-indicator"></div>
 
       <div id="formContainer"></div>
-      <div style="text-align:center;font-size:11px;color:#9ca3af;margin-top:14px;">גרסה 2026-12-11</div>
+      <div style="text-align:center;font-size:11px;color:#9ca3af;margin-top:14px;">גרסה 2026-12-11 ב</div>
 
       <div id="importBox" style="margin-top:14px;border-top:1px dashed #d1d5db;padding-top:10px;">
         <button type="button" id="importToggle" class="btn btn-secondary btn-small" style="width:100%;margin-top:0;">📋 יש לי סיכום שיחה מוכן — ליצור הנחיות לתפעול</button>
@@ -777,6 +777,10 @@
     const c = customKeeps.find(x => x.name === k);
     return !!c && /שינוי מסלול/.test((c.name || "") + " " + (c.output || ""));
   }
+  function keepHasOwner(k) {
+    const c = customKeeps.find(x => x.name === k);
+    return !!c && /קבלת בעלות/.test((c.name || "") + " " + (c.output || ""));
+  }
   function getAllKeeps() { return [...BASE_KEEPS, ...customKeeps.map(k => k.name).filter(n => !BASE_KEEPS.includes(n) && n !== "אחר")]; }
   function saveCustomKeeps() {
     try { localStorage.setItem(CUSTOM_KEEPS_KEY, JSON.stringify(customKeeps)); } catch (e) {}
@@ -1100,6 +1104,7 @@
         setSubtitle("סוג פעולה");
         html += `<div class="field-label">מה סוג הפעולה?</div>`;
         html += createSelect("actionTypeSelect", ACTION_TYPES, a.type);
+        if (a.type === "אחר") html += `<input type="text" id="actionTypeOther" placeholder="פרט מה לעשות בקופה" style="margin-top:6px;" value="${(a.actionTypeOther || "").replace(/"/g,"&quot;")}" />`;
         if (a.type) { html += renderNextFieldsForAction(a); }
         break;
       case "reasons":
@@ -1193,6 +1198,7 @@
       </div>
       <div class="field-label" style="margin-top:15px;">מה לעשות עם הקופה?</div>
       ${createSelect("actionTypeSelect", actionTypesForPdf.filter(t => t !== "פרט"), a.type)}
+      ${a.type === "אחר" ? `<input type="text" id="actionTypeOther" placeholder="פרט מה לעשות בקופה" style="margin-top:6px;" value="${(a.actionTypeOther || "").replace(/"/g,"&quot;")}" />` : ""}
     `;
   }
 
@@ -1399,6 +1405,12 @@
       if (!a.fromPdf) {
         html += `<div class="field-label" style="margin-top:12px;">מספר קופה</div><input type="text" id="accountNumberInput" value="${a.accountNumber || ""}" />`;
       }
+      if (keepHasOwner(a.keepType)) {
+        html += `
+          <div class="field-label" style="margin-top:12px;">קבלת בעלות - מי המעסיק?</div>
+          <input type="text" id="ownerEmployerName" placeholder="תחת איזה מעסיק תתבצע קבלת הבעלות" value="${(a.ownerEmployerName || "").replace(/"/g,"&quot;")}" />
+        `;
+      }
       if (keepHasTrack(a.keepType)) {
         html += `
           <div class="field-label" style="margin-top:12px;">מסלול חדש</div>
@@ -1526,6 +1538,7 @@
           if (document.getElementById("employerDepositsSelect")) a.employerDeposits = getValue("employerDepositsSelect");
           if (document.getElementById("employerName")) a.employerName = getValue("employerName");
           if (document.getElementById("ownerEmployerName")) a.ownerEmployerName = getValue("ownerEmployerName");
+          if (document.getElementById("actionTypeOther")) a.actionTypeOther = getValue("actionTypeOther");
           if (document.getElementById("depositMonthly")) a.depositMonthly = getValue("depositMonthly");
           if (document.getElementById("depositChargeDate")) a.depositChargeDate = getValue("depositChargeDate");
           if (document.getElementById("depositOneTime")) a.depositOneTime = getValue("depositOneTime");
@@ -1674,6 +1687,7 @@
         if (document.getElementById("employmentSelect")) a.employmentType = getValue("employmentSelect");
         if (document.getElementById("employerName")) a.employerName = getValue("employerName");
         if (document.getElementById("ownerEmployerName")) a.ownerEmployerName = getValue("ownerEmployerName");
+        if (document.getElementById("actionTypeOther")) a.actionTypeOther = getValue("actionTypeOther");
         if (document.getElementById("employerDepositsSelect")) a.employerDeposits = getValue("employerDepositsSelect");
         if (document.getElementById("depositType")) a.depositType = getValue("depositType");
         if (document.getElementById("depositTypeOther")) a.depositTypeOther = getValue("depositTypeOther");
@@ -1723,6 +1737,7 @@
         if (document.getElementById("employmentSelect")) { a.employmentType = getValue("employmentSelect"); }
         if (document.getElementById("employerName")) { a.employerName = getValue("employerName"); }
         if (document.getElementById("ownerEmployerName")) a.ownerEmployerName = getValue("ownerEmployerName");
+        if (document.getElementById("actionTypeOther")) a.actionTypeOther = getValue("actionTypeOther");
         if (document.getElementById("employerDepositsSelect")) { a.employerDeposits = getValue("employerDepositsSelect"); }
         if (document.getElementById("depositType")) { a.depositType = getValue("depositType"); }
         if (document.getElementById("depositTypeOther")) { a.depositTypeOther = getValue("depositTypeOther"); }
@@ -2246,6 +2261,10 @@
           } else if (customKeeps.some(k => k.name === a.keepType)) {
             const ck = customKeeps.find(k => k.name === a.keepType);
             let ko = ((ck.output || "").trim() || ck.name).replace(/[.\s]+$/,"");
+            if (keepHasOwner(a.keepType)) {
+              const oe = (a.ownerEmployerName || "").trim();
+              if (oe) ko += ` תחת המעסיק ${oe}`;
+            }
             if (keepHasTrack(a.keepType)) {
               const cur = formatTrack((a.currentTrack === "אחר" ? a.currentTrackOther : a.currentTrack) || "");
               const nt = formatTrack((a.newTrack === "אחר" ? a.newTrackOther : a.newTrack) || "");
@@ -2253,6 +2272,10 @@
             }
             line += `${company} ${product}${empPart} מספר קופה ${a.accountNumber} - ${ko}.`;
           }
+        }
+        if (a.type === "אחר") {
+          const ao = (a.actionTypeOther || "").trim().replace(/[.\s]+$/,"");
+          line += `${company} ${product}${empPart}${a.accountNumber ? " מספר קופה " + a.accountNumber : ""} - ${ao}.`;
         }
       } else {
         const company = formatCompanyWithOther(a.privateCompany, a.privateCompanyOther);
